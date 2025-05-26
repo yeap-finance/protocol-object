@@ -47,7 +47,7 @@ module protocol_object::protocol_object {
     }
 
     public fun create_object<Protocol>(
-        _protocol: &Protocol, owner: address, can_delete: bool, transferrable: bool
+        owner: address, can_delete: bool, transferrable: bool
     ): ConstructorRef {
         let object_ref =
             if (can_delete) {
@@ -55,13 +55,42 @@ module protocol_object::protocol_object {
             } else {
                 object::create_sticky_object(owner)
             };
-        let object_signer = object::generate_signer(&object_ref);
+
         if (!transferrable) {
             object::set_untransferable(&object_ref);
         };
 
-        add_capabilities<Protocol>(&object_signer, &object_ref);
+        initialize<Protocol>(&object_ref);
         object_ref
+    }
+
+    public fun initialize<Protocol>(object_ref: &ConstructorRef) {
+        let object_signer = object::generate_signer(object_ref);
+
+        move_to(
+            &object_signer,
+            Capability<Protocol, ExtendRef> { inner: object::generate_extend_ref(object_ref) }
+        );
+
+        move_to(
+            &object_signer,
+            Capability<Protocol, DeriveRef> { inner: object::generate_derive_ref(object_ref) }
+        );
+        if (object::can_generate_delete_ref(object_ref)) {
+            move_to(
+                &object_signer,
+                Capability<Protocol, DeleteRef> { inner: object::generate_delete_ref(object_ref) }
+            );
+        };
+
+        if (!object::is_untransferable(object::object_from_constructor_ref<ObjectCore>(object_ref))) {
+            move_to(
+                &object_signer,
+                Capability<Protocol, TransferRef> { inner: object::generate_transfer_ref(object_ref) }
+            )
+
+        };
+
     }
 
     public fun delete<Protocol>(_protocol: &Protocol, object_address: address) acquires Capability {
@@ -110,30 +139,4 @@ module protocol_object::protocol_object {
         );
     }
 
-    inline fun add_capabilities<Protocol>(object_signer: &signer, object_ref: &ConstructorRef) {
-        move_to(
-            object_signer,
-            Capability<Protocol, ExtendRef> { inner: object::generate_extend_ref(object_ref) }
-        );
-
-        move_to(
-            object_signer,
-            Capability<Protocol, DeriveRef> { inner: object::generate_derive_ref(object_ref) }
-        );
-        if (object::can_generate_delete_ref(object_ref)) {
-            move_to(
-                object_signer,
-                Capability<Protocol, DeleteRef> { inner: object::generate_delete_ref(object_ref) }
-            );
-        };
-
-        if (!object::is_untransferable(object::object_from_constructor_ref<ObjectCore>(object_ref))) {
-            move_to(
-                object_signer,
-                Capability<Protocol, TransferRef> { inner: object::generate_transfer_ref(object_ref) }
-            )
-
-        };
-
-    }
 }
