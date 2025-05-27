@@ -152,6 +152,54 @@ module protocol_object::protocol_object {
         };
     }
 
+    public fun delegate<Protocol, R: store>(object_signer: &signer, ref: R) {
+        move_to(
+            object_signer,
+            Capability<Protocol, R> { inner: ref }
+        );
+    }
+
+    public fun delegate_extend_ref<Protocol>(
+        object_ref: &ConstructorRef
+    ) {
+        // This function allows the protocol to delegate the ExtendRef capability to another entity.
+        // It creates a new ExtendRef capability and returns it, allowing the protocol to manage extensions.
+        let object_signer = object::generate_signer(object_ref);
+        let extend_ref = object::generate_extend_ref(object_ref);
+        delegate<Protocol, ExtendRef>(&object_signer, extend_ref);
+    }
+
+    public fun delegate_derive_ref<Protocol>(
+        object_ref: &ConstructorRef
+    ) {
+        // This function allows the protocol to delegate the DeriveRef capability to another entity.
+        // It creates a new DeriveRef capability and returns it, allowing the protocol to manage derivations.
+        let object_signer = object::generate_signer(object_ref);
+        let derive_ref = object::generate_derive_ref(object_ref);
+        delegate<Protocol, DeriveRef>(&object_signer, derive_ref);
+    }
+
+    public fun delegate_delete_ref<Protocol>(
+        object_ref: &ConstructorRef
+    ) {
+        // This function allows the protocol to delegate the DeleteRef capability to another entity.
+        // It creates a new DeleteRef capability and returns it, allowing the protocol to manage deletions.
+        let object_signer = object::generate_signer(object_ref);
+        let delete_ref = object::generate_delete_ref(object_ref);
+        delegate<Protocol, DeleteRef>(&object_signer, delete_ref);
+    }
+
+    public fun delegate_transfer_ref<Protocol>(
+        object_ref: &ConstructorRef
+    ) {
+        // This function allows the protocol to delegate the TransferRef capability to another entity.
+        // It creates a new TransferRef capability and returns it, allowing the protocol to manage transfers.
+        let object_signer = object::generate_signer(object_ref);
+        let transfer_ref = object::generate_transfer_ref(object_ref);
+        delegate<Protocol, TransferRef>(&object_signer, transfer_ref);
+    }
+
+
     /// Deletes a protocol-managed object and cleans up its associated capabilities.
     /// This function requires the `Protocol` to authorize the deletion by providing its reference.
     /// It moves all `Capability` structs (`DeleteRef`, `ExtendRef`, `DeriveRef`, and `TransferRef` if it exists)
