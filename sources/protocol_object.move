@@ -159,41 +159,75 @@ module protocol_object::protocol_object {
         );
     }
 
+    /// Generates an `ExtendRef` for the given object and stores it as a `Capability<Protocol, ExtendRef>`
+    /// on the object, effectively "delegating" this capability to the specified `Protocol`.
+    /// This function is typically called during the initialization of a protocol-managed object.
+    ///
+    /// Type Parameters:
+    /// - `Protocol`: A phantom type representing the protocol that will manage this `ExtendRef` capability.
+    ///
+    /// Parameters:
+    /// - `object_ref`: A `&ConstructorRef` referencing the object for which the `ExtendRef` is generated.
+    ///   This reference is used to obtain the object's signer and to generate the `ExtendRef`.
     public fun delegate_extend_ref<Protocol>(
         object_ref: &ConstructorRef
     ) {
-        // This function allows the protocol to delegate the ExtendRef capability to another entity.
-        // It creates a new ExtendRef capability and returns it, allowing the protocol to manage extensions.
         let object_signer = object::generate_signer(object_ref);
         let extend_ref = object::generate_extend_ref(object_ref);
         delegate<Protocol, ExtendRef>(&object_signer, extend_ref);
     }
 
+    /// Generates a `DeriveRef` for the given object and stores it as a `Capability<Protocol, DeriveRef>`
+    /// on the object, effectively "delegating" this capability to the specified `Protocol`.
+    /// This function is typically called during the initialization of a protocol-managed object.
+    ///
+    /// Type Parameters:
+    /// - `Protocol`: A phantom type representing the protocol that will manage this `DeriveRef` capability.
+    ///
+    /// Parameters:
+    /// - `object_ref`: A `&ConstructorRef` referencing the object for which the `DeriveRef` is generated.
+    ///   This reference is used to obtain the object's signer and to generate the `DeriveRef`.
     public fun delegate_derive_ref<Protocol>(
         object_ref: &ConstructorRef
     ) {
-        // This function allows the protocol to delegate the DeriveRef capability to another entity.
-        // It creates a new DeriveRef capability and returns it, allowing the protocol to manage derivations.
         let object_signer = object::generate_signer(object_ref);
         let derive_ref = object::generate_derive_ref(object_ref);
         delegate<Protocol, DeriveRef>(&object_signer, derive_ref);
     }
 
+    /// Generates a `DeleteRef` for the given object and stores it as a `Capability<Protocol, DeleteRef>`
+    /// on the object, effectively "delegating" this capability to the specified `Protocol`.
+    /// This function is typically called during the initialization of a protocol-managed object,
+    /// usually if the object is intended to be deletable by the protocol.
+    ///
+    /// Type Parameters:
+    /// - `Protocol`: A phantom type representing the protocol that will manage this `DeleteRef` capability.
+    ///
+    /// Parameters:
+    /// - `object_ref`: A `&ConstructorRef` referencing the object for which the `DeleteRef` is generated.
+    ///   This reference is used to obtain the object's signer and to generate the `DeleteRef`.
     public fun delegate_delete_ref<Protocol>(
         object_ref: &ConstructorRef
     ) {
-        // This function allows the protocol to delegate the DeleteRef capability to another entity.
-        // It creates a new DeleteRef capability and returns it, allowing the protocol to manage deletions.
         let object_signer = object::generate_signer(object_ref);
         let delete_ref = object::generate_delete_ref(object_ref);
         delegate<Protocol, DeleteRef>(&object_signer, delete_ref);
     }
 
+    /// Generates a `TransferRef` for the given object and stores it as a `Capability<Protocol, TransferRef>`
+    /// on the object, effectively "delegating" this capability to the specified `Protocol`.
+    /// This function is typically called during the initialization of a protocol-managed object,
+    /// allowing the protocol to manage the object's transferability.
+    ///
+    /// Type Parameters:
+    /// - `Protocol`: A phantom type representing the protocol that will manage this `TransferRef` capability.
+    ///
+    /// Parameters:
+    /// - `object_ref`: A `&ConstructorRef` referencing the object for which the `TransferRef` is generated.
+    ///   This reference is used to obtain the object's signer and to generate the `TransferRef`.
     public fun delegate_transfer_ref<Protocol>(
         object_ref: &ConstructorRef
     ) {
-        // This function allows the protocol to delegate the TransferRef capability to another entity.
-        // It creates a new TransferRef capability and returns it, allowing the protocol to manage transfers.
         let object_signer = object::generate_signer(object_ref);
         let transfer_ref = object::generate_transfer_ref(object_ref);
         delegate<Protocol, TransferRef>(&object_signer, transfer_ref);
