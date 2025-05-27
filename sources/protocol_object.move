@@ -16,7 +16,6 @@ module protocol_object::protocol_object {
         DeriveRef,
         ExtendRef,
         Object,
-        ObjectCore,
         TransferRef,
         LinearTransferRef,
         object_address
