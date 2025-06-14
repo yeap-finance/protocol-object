@@ -11,7 +11,9 @@
 ///   all contingent upon holding the appropriate protocol capability.
 module protocol_object::protocol_fungible_asset {
     use std::error;
+    use std::option::Option;
     use std::signer::address_of;
+    use std::string::String;
     use aptos_framework::fungible_asset;
     use aptos_framework::fungible_asset::{FungibleAsset, FungibleStore, Metadata, MintRef, store_metadata};
     use aptos_framework::object;
@@ -99,6 +101,30 @@ module protocol_object::protocol_fungible_asset {
         move_to(&object, Capability<Protocol, T> { inner });
     }
 
+
+    /// Delegates all standard fungible asset capabilities to a protocol.
+    /// This convenience function delegates all available fungible asset capabilities
+    /// in a single call, using the capability type as the protocol type parameter.
+    ///
+    /// # Arguments
+    /// - `asset_object_ref`: A `ConstructorRef` for the fungible asset object.
+    ///
+    /// # Capabilities Delegated
+    /// - `MintRef` capability
+    /// - `BurnRef` capability
+    /// - `TransferRef` capability
+    /// - `MutateMetadataRef` capability
+    /// - `RawSupplyRef` capability
+    /// - `RawBalanceRef` capability
+    public fun delegate_all(asset_object_ref: &ConstructorRef) {
+        delegate_mint_ref<fungible_asset::MintRef>(asset_object_ref);
+        delegate_burn_ref<fungible_asset::BurnRef>(asset_object_ref);
+        delegate_transfer_ref<fungible_asset::TransferRef>(asset_object_ref);
+        delegate_mutate_metadata_ref<fungible_asset::MutateMetadataRef>(asset_object_ref);
+        delegate_raw_supply_ref<fungible_asset::RawSupplyRef>(asset_object_ref);
+        delegate_raw_balance_ref<fungible_asset::RawBalanceRef>(asset_object_ref);
+    }
+
     /// Delegates a `MintRef` capability for a fungible asset to its own object under protocol `P`.
     ///
     /// This function generates a `MintRef` for the asset object (identified by `asset_object_ref`)
@@ -177,6 +203,17 @@ module protocol_object::protocol_fungible_asset {
             );
     }
 
+    /// Delegates a `RawSupplyRef` capability for a fungible asset to its own object under protocol `P`.
+    ///
+    /// Generates a `RawSupplyRef` and stores it as a `Capability<P, fungible_asset::RawSupplyRef>`
+    /// on the asset object. This allows entities with protocol `P` to directly read the supply
+    /// of this fungible asset without going through the standard supply functions.
+    ///
+    /// # Type Parameters
+    /// - `P`: A phantom type parameter representing the protocol governing the raw supply capability.
+    ///
+    /// # Arguments
+    /// - `asset_object_ref`: A `ConstructorRef` for the fungible asset object.
     public fun delegate_raw_supply_ref<P>(
         asset_object_ref: &ConstructorRef
     ) {
@@ -189,6 +226,17 @@ module protocol_object::protocol_fungible_asset {
         );
     }
 
+    /// Delegates a `RawBalanceRef` capability for a fungible asset to its own object under protocol `P`.
+    ///
+    /// Generates a `RawBalanceRef` and stores it as a `Capability<P, fungible_asset::RawBalanceRef>`
+    /// on the asset object. This allows entities with protocol `P` to directly read balances
+    /// from fungible stores without going through the standard balance functions.
+    ///
+    /// # Type Parameters
+    /// - `P`: A phantom type parameter representing the protocol governing the raw balance capability.
+    ///
+    /// # Arguments
+    /// - `asset_object_ref`: A `ConstructorRef` for the fungible asset object.
     public fun delegate_raw_balance_ref<P>(
         asset_object_ref: &ConstructorRef
     ) {
@@ -201,6 +249,67 @@ module protocol_object::protocol_fungible_asset {
         );
     }
 
+    /// Revokes a specific capability from a protocol-managed fungible asset and returns it.
+    /// This function removes the `Capability<Protocol, R>` from the asset object's storage
+    /// and returns the inner capability `R` to the caller.
+    ///
+    /// # Type Parameters
+    /// - `Protocol`: The phantom type representing the protocol that manages this capability.
+    /// - `R`: The type of capability to revoke (must have `store` ability).
+    ///
+    /// # Arguments
+    /// - `_p`: A reference to the protocol instance, used for authorization.
+    /// - `object_address`: The address of the fungible asset object from which to revoke the capability.
+    ///
+    /// # Returns
+    /// - The inner capability `R` that was removed from the object.
+    ///
+    /// # Acquires
+    /// - `Capability<Protocol, R>` from `object_address`.
+    public fun revoke<Protocol, R: store>(
+        _p: &Protocol, object_address: address
+    ): R acquires Capability {
+        // This function is used to remove the capability from the object.
+        // It is useful for cleaning up capabilities that are no longer needed.
+        let Capability { inner } = move_from<Capability<Protocol, R>>(object_address);
+        inner
+    }
+
+    /// Revokes all standard fungible asset capabilities from a protocol-managed asset.
+    /// This function removes all standard capabilities (`MintRef`, `BurnRef`, `TransferRef`,
+    /// `MutateMetadataRef`, `RawSupplyRef`, `RawBalanceRef`) that may be stored on the asset object.
+    /// It's useful for cleaning up when an asset is no longer managed by the protocol.
+    ///
+    /// # Type Parameters
+    /// - `Protocol`: The phantom type representing the protocol that manages these capabilities.
+    ///
+    /// # Arguments
+    /// - `_p`: A reference to the protocol instance, used for authorization.
+    /// - `object_address`: The address of the fungible asset object from which to revoke all capabilities.
+    ///
+    /// # Acquires
+    /// - Various `Capability<Protocol, T>` resources from `object_address`.
+    public fun revoke_all<Protocol>(
+        _p: &Protocol, object_address: address
+    ) acquires Capability {
+        // This function revokes all capabilities from the object.
+        // It is useful for cleaning up all capabilities that are no longer needed.
+        revoke_capability<Protocol, fungible_asset::MintRef>(object_address);
+        revoke_capability<Protocol, fungible_asset::BurnRef>(object_address);
+        revoke_capability<Protocol, fungible_asset::TransferRef>(object_address);
+        revoke_capability<Protocol, fungible_asset::MutateMetadataRef>(object_address);
+        revoke_capability<Protocol, fungible_asset::RawSupplyRef>(object_address);
+        revoke_capability<Protocol, fungible_asset::RawBalanceRef>(object_address);
+        // Note: We do not return the capabilities here, as they are not needed after revocation.
+    }
+
+    fun revoke_capability<Protocol, R: store+drop>(
+        object_address: address
+    ) acquires Capability {
+        if (exists<Capability<Protocol,R>>(object_address)) {
+            let Capability {inner: _} =move_from<Capability<Protocol,R>>(object_address);
+        }
+    }
 
 
     /// Mints a specified `amount` of a fungible asset, authorized by protocol `P`.
@@ -274,6 +383,102 @@ module protocol_object::protocol_fungible_asset {
     public fun withdraw<P>(_p: &P, store: Object<FungibleStore>, amount: u64): FungibleAsset acquires Capability {
         let cap = borrow_global<Capability<P, fungible_asset::TransferRef>>(object_address(&store_metadata(store)));
         fungible_asset::withdraw_with_ref(&cap.inner, store, amount)
+    }
+
+    /// Mutates the metadata of a fungible asset, authorized by protocol `P`.
+    ///
+    /// This function allows the protocol to modify various metadata fields of a fungible asset.
+    /// It borrows the `Capability<P, fungible_asset::MutateMetadataRef>` from the asset metadata object
+    /// to perform the mutation operation.
+    ///
+    /// # Type Parameters
+    /// - `P`: The protocol type that authorizes the metadata mutation operation.
+    ///
+    /// # Arguments
+    /// - `_p`: A reference to the protocol object `P`, proving authorization.
+    /// - `metadata`: The `Object<Metadata>` of the fungible asset to mutate.
+    /// - `name`: Optional new name for the asset.
+    /// - `symbol`: Optional new symbol for the asset.
+    /// - `decimals`: Optional new decimal places for the asset.
+    /// - `icon_uri`: Optional new icon URI for the asset.
+    /// - `project_uri`: Optional new project URI for the asset.
+    ///
+    /// # Acquires
+    /// - `Capability<P, fungible_asset::MutateMetadataRef>` from the metadata object.
+    public fun mutate_metadata<P>(
+        _p: &P,
+        metadata: Object<Metadata>,
+        name: Option<String>,
+        symbol: Option<String>,
+        decimals: Option<u8>,
+        icon_uri: Option<String>,
+        project_uri: Option<String>,
+    ) acquires Capability {
+        let cap = borrow_global<Capability<P, fungible_asset::MutateMetadataRef>>(object_address(&metadata));
+        fungible_asset::mutate_metadata(&cap.inner, name, symbol, decimals, icon_uri, project_uri)
+    }
+
+    /// Gets the raw supply of a fungible asset using protocol authorization.
+    ///
+    /// This function allows the protocol to directly read the supply of a fungible asset
+    /// by borrowing the `Capability<P, fungible_asset::RawSupplyRef>` from the asset metadata object.
+    ///
+    /// # Type Parameters
+    /// - `P`: The protocol type that authorizes the supply reading operation.
+    ///
+    /// # Arguments
+    /// - `_p`: A reference to the protocol object `P`, proving authorization.
+    /// - `metadata`: The `Object<Metadata>` of the fungible asset to query.
+    ///
+    /// # Returns
+    /// - `Option<u128>` representing the current supply, or `None` if supply tracking is disabled.
+    ///
+    /// # Acquires
+    /// - `Capability<P, fungible_asset::RawSupplyRef>` from the metadata object.
+    public fun raw_supply<P>(_p: &P, metadata: Object<Metadata>): Option<u128> acquires Capability {
+        let cap = borrow_global<Capability<P, fungible_asset::RawSupplyRef>>(object_address(&metadata));
+        fungible_asset::supply_with_ref(&cap.inner, metadata)
+    }
+
+    /// Gets the raw balance of a fungible store using protocol authorization.
+    ///
+    /// This function allows the protocol to directly read the balance of a fungible store
+    /// by borrowing the `Capability<P, fungible_asset::RawBalanceRef>` associated with the store's metadata.
+    ///
+    /// # Type Parameters
+    /// - `P`: The protocol type that authorizes the balance reading operation.
+    ///
+    /// # Arguments
+    /// - `_p`: A reference to the protocol object `P`, proving authorization.
+    /// - `store`: The `Object<FungibleStore>` to query the balance of.
+    ///
+    /// # Returns
+    /// - `u64` representing the current balance in the store.
+    ///
+    /// # Acquires
+    /// - `Capability<P, fungible_asset::RawBalanceRef>` from the store's metadata object.
+    public fun raw_balance<P>(_p: &P, store: Object<FungibleStore>): u64 acquires Capability {
+        let cap = borrow_global<Capability<P, fungible_asset::RawBalanceRef>>(object_address(&store_metadata(store)));
+        fungible_asset::balance_with_ref(&cap.inner, store)
+    }
+
+    #[view]
+    /// Checks if a specific capability `R` is delegated to the protocol `Protocol` on the given fungible asset.
+    /// This is a view function that can be used to query the delegation status without modifying state.
+    ///
+    /// # Type Parameters
+    /// - `Protocol`: The phantom type representing the protocol.
+    /// - `R`: The type of capability to check for (must have `store` ability).
+    ///
+    /// # Arguments
+    /// - `object`: The address of the fungible asset object to check.
+    ///
+    /// # Returns
+    /// - `true` if the capability is delegated to the protocol, `false` otherwise.
+    public fun is_delegated<Protocol, R: store>(
+        object: address
+    ): bool {
+        exists<Capability<Protocol, R>>(object)
     }
 }
 

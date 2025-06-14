@@ -105,8 +105,9 @@ This module is intended to be used by other Move modules that act as "protocols"
 
 #### Object Management Functions
 
-- **`delegate<Protocol>(constructor_ref: &ConstructorRef)`**
+- **`delegate_all<Protocol>(constructor_ref: &ConstructorRef)`**
   Delegates all available capabilities of an object to a specific protocol during initialization.
+  Automatically delegates `ExtendRef`, `DeriveRef`, and conditionally delegates `DeleteRef` and `TransferRef`.
 
 - **`delegate_extend_ref<Protocol>(object_ref: &ConstructorRef)`**
   Delegates an `ExtendRef` capability to the protocol.
@@ -120,11 +121,19 @@ This module is intended to be used by other Move modules that act as "protocols"
 - **`delegate_transfer_ref<Protocol>(object_ref: &ConstructorRef)`**
   Delegates a `TransferRef` capability to the protocol (if the object is transferable).
 
-- **`delete<Protocol>(_protocol: &Protocol, object_address: address)`**
-  Deletes a protocol-managed object and cleans up all associated capabilities.
-
 - **`object_signer<Protocol>(_protocol: &Protocol, object_address: address): signer`**
   Gets the signer for the object using its `ExtendRef` capability.
+
+#### Capability Management Functions
+
+- **`is_delegated<Protocol, R: store>(object: address): bool`** [view function]
+  Checks if a specific capability is delegated to the protocol on the given object.
+
+- **`revoke<Protocol, R: store>(_p: &Protocol, object_address: address): R`**
+  Revokes a specific capability from a protocol-managed object and returns it.
+
+- **`revoke_all<Protocol>(_protocol: &Protocol, object_address: address)`**
+  Revokes all capabilities from a protocol-managed object. Useful for cleanup.
 
 #### Transfer Control Functions
 
@@ -155,6 +164,9 @@ This module is intended to be used by other Move modules that act as "protocols"
 
 #### Capability Delegation Functions
 
+- **`delegate_all(asset_object_ref: &ConstructorRef)`**
+  Delegates all standard fungible asset capabilities in a single call, using capability types as protocol parameters.
+
 - **`delegate_mint_ref<P>(asset_object_ref: &ConstructorRef)`**
   Delegates a `MintRef` capability to the protocol for the fungible asset.
 
@@ -173,6 +185,17 @@ This module is intended to be used by other Move modules that act as "protocols"
 - **`delegate_raw_balance_ref<P>(asset_object_ref: &ConstructorRef)`**
   Delegates a `RawBalanceRef` capability to the protocol for direct balance management.
 
+#### Capability Management Functions
+
+- **`revoke<Protocol, R: store>(_p: &Protocol, object_address: address): R`**
+  Revokes a specific capability from a protocol-managed fungible asset and returns it.
+
+- **`revoke_all<Protocol>(_p: &Protocol, object_address: address)`**
+  Revokes all standard fungible asset capabilities from a protocol-managed asset.
+
+- **`is_delegated<Protocol, R: store>(object: address): bool`** [view function]
+  Checks if a specific capability is delegated to the protocol on the given fungible asset.
+
 #### Asset Operations
 
 - **`mint<P>(_p: &P, asset_metadata: &Object<Metadata>, amount: u64): FungibleAsset`**
@@ -183,6 +206,17 @@ This module is intended to be used by other Move modules that act as "protocols"
 
 - **`withdraw<P>(_p: &P, store: Object<FungibleStore>, amount: u64): FungibleAsset`**
   Withdraws a specified amount from a `FungibleStore`, authorized by protocol `P`.
+
+#### Metadata and Balance Operations
+
+- **`mutate_metadata<P>(_p: &P, metadata: Object<Metadata>, name: Option<String>, symbol: Option<String>, decimals: Option<u8>, icon_uri: Option<String>, project_uri: Option<String>)`**
+  Mutates the metadata of a fungible asset, authorized by protocol `P`.
+
+- **`raw_supply<P>(_p: &P, metadata: Object<Metadata>): Option<u128>`**
+  Gets the raw supply of a fungible asset using protocol authorization.
+
+- **`raw_balance<P>(_p: &P, store: Object<FungibleStore>): u64`**
+  Gets the raw balance of a fungible store using protocol authorization.
 
 ## Example Usage
 
@@ -209,13 +243,13 @@ module your_addr::my_protocol_module {
     /// Create a new object managed by MyProtocol
     public entry fun create_my_object(sender: &signer, owner: address) {
         let protocol_instance = borrow_global<MyProtocol>(signer::address_of(sender));
-        
+
         // Create a named object
         let constructor_ref = object::create_named_object(sender, b"my_object");
-        
+
         // Delegate capabilities to the protocol
-        protocol_object::delegate<MyProtocol>(&constructor_ref);
-        
+        protocol_object::delegate_all<MyProtocol>(&constructor_ref);
+
         // Transfer to desired owner
         let object = object::object_from_constructor_ref<object::ObjectCore>(&constructor_ref);
         object::transfer(sender, object, owner);
@@ -230,7 +264,7 @@ module your_addr::my_protocol_module {
 
         // Extract the ExtendRef capability
         let extend_capability_ref = protocol_object::extract_ref<MyProtocol, ExtendRef>(
-            protocol_instance, 
+            protocol_instance,
             object_address
         );
 
@@ -279,7 +313,7 @@ module your_addr::my_token_protocol {
     ): Object<Metadata> {
         // Create the fungible asset
         let constructor_ref = &object::create_named_object(sender, *string::bytes(&name));
-        
+
         fungible_asset::create_metadata(
             constructor_ref,
             100, // max_supply (optional)
@@ -360,13 +394,57 @@ For operations requiring multiple capabilities, you can extract multiple capabil
 public fun complex_operation(protocol: &MyProtocol, object_addr: address) {
     let extend_ref = protocol_object::extract_ref<MyProtocol, ExtendRef>(protocol, object_addr);
     let derive_ref = protocol_object::extract_ref<MyProtocol, DeriveRef>(protocol, object_addr);
-    
+
     // Perform operations with both capabilities
     // ...
-    
+
     // Return capabilities
     protocol_object::return_ref(derive_ref);
     protocol_object::return_ref(extend_ref);
+}
+```
+
+### Capability Querying and Management
+
+You can check if capabilities are delegated and manage them:
+
+```move
+public fun manage_capabilities(protocol: &MyProtocol, object_addr: address) {
+    // Check if capabilities are delegated
+    let has_extend = protocol_object::is_delegated<MyProtocol, ExtendRef>(object_addr);
+    let has_delete = protocol_object::is_delegated<MyProtocol, DeleteRef>(object_addr);
+
+    if (has_delete) {
+        // Revoke a specific capability
+        let delete_ref = protocol_object::revoke<MyProtocol, DeleteRef>(protocol, object_addr);
+        // Use the delete_ref or store it elsewhere
+        object::delete(delete_ref);
+    };
+
+    // Or revoke all capabilities at once for cleanup
+    // protocol_object::revoke_all<MyProtocol>(protocol, object_addr);
+}
+```
+
+### Fungible Asset Management
+
+```move
+public fun manage_asset_capabilities(protocol: &MyTokenProtocol, asset_addr: address) {
+    // Check and revoke specific fungible asset capabilities
+    let mint_ref = protocol_fungible_asset::revoke<MyTokenProtocol, fungible_asset::MintRef>(
+        protocol,
+        asset_addr
+    );
+
+    // Use the mint_ref directly or delegate to another protocol
+    let assets = fungible_asset::mint(&mint_ref, 1000);
+
+    // Query asset information using protocol authorization
+    let metadata = object::address_to_object<Metadata>(asset_addr);
+    let supply = protocol_fungible_asset::raw_supply<MyTokenProtocol>(protocol, metadata);
+
+    // Clean up all capabilities when done
+    // protocol_fungible_asset::revoke_all<MyTokenProtocol>(protocol, asset_addr);
 }
 ```
 
