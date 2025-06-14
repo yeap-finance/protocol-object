@@ -24,6 +24,7 @@ module protocol_object::protocol_object {
     /// Error constant: Signifies an error when an operation expects an object but it's not found or is not a valid object.
     const E_NOT_OBJECT: u64 = 1;
 
+    #[resource_group_member(group = aptos_framework::object::ObjectGroup)]
     /// Represents a capability `R` (e.g., `ExtendRef`, `DeleteRef`) associated with an object,
     /// managed by a specific `Protocol` (represented by the phantom type `P`).
     /// This struct is stored on the object itself and `has key, store` abilities.
