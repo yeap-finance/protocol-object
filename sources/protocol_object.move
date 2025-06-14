@@ -18,7 +18,7 @@ module protocol_object::protocol_object {
         Object,
         TransferRef,
         LinearTransferRef,
-        object_address
+        object_address, ObjectCore
     };
 
     /// Error constant: Signifies an error when an operation expects an object but it's not found or is not a valid object.
@@ -60,7 +60,10 @@ module protocol_object::protocol_object {
     ///              ensuring that only the correct protocol can extract capabilities.
     /// `object_address`: The address of the object from which to extract the capability.
     /// Acquires `Capability<Protocol, T>` from `object_address`.
-    public fun extract_ref<Protocol, T: store>(_protocol: &Protocol, object_address: address): Ref<Protocol, T> acquires Capability {
+    public fun extract_ref<Protocol, T: store>(
+        _protocol: &Protocol,
+        object_address: address
+    ): Ref<Protocol, T> acquires Capability {
         let obj_signer = object_signer(_protocol, object_address);
         let Capability { inner } = move_from<Capability<Protocol, T>>(object_address);
         Ref { object: obj_signer, inner }
@@ -80,82 +83,20 @@ module protocol_object::protocol_object {
         );
         move_to(&object, Capability<Protocol, T> { inner });
     }
-    //
-    // /// Creates a new object managed by the specified `Protocol`.
-    // /// The object is initialized with standard capabilities (`ExtendRef`, `DeriveRef`, etc.)
-    // /// which are then owned by the `Protocol`.
-    // /// `Protocol`: The generic type representing the protocol that will manage this object.
-    // /// `owner`: The address of the entity that will own the newly created object.
-    // /// `can_delete`: A boolean flag indicating whether the object can be deleted.
-    // ///               If `false`, a "sticky" object is created that cannot be deleted directly by its owner.
-    // /// `transferrable`: A boolean flag indicating whether the object is initially transferrable by its owner.
-    // ///                  If `false`, the object is made untransferable.
-    // /// Returns a `ConstructorRef` which can be used to further initialize or retrieve the object.
-    // public fun create_object<Protocol>(
-    //     owner: address, can_delete: bool, transferrable: bool
-    // ): ConstructorRef {
-    //     let object_ref =
-    //         if (can_delete) {
-    //             object::create_object(owner)
-    //         } else {
-    //             // Creates an object that cannot be deleted by its owner through the standard object::delete.
-    //             // Deletion must go through this protocol_object module's delete function.
-    //             object::create_sticky_object(owner)
-    //         };
-    //
-    //     if (!transferrable) {
-    //         // Make the object untransferable by default if specified.
-    //         // Transferability can be managed by the protocol using its TransferRef capability.
-    //         object::set_untransferable(&object_ref);
-    //     };
-    //
-    //     initialize<Protocol>(&object_ref);
-    //     object_ref
-    // }
-    //
-    // /// Initializes the necessary capabilities for a newly created object managed by `Protocol`.
-    // /// This function stores `ExtendRef`, `DeriveRef`, `DeleteRef` (if the object is deletable),
-    // /// and `TransferRef` (if the object is transferrable) as `Capability` resources on the object.
-    // /// These capabilities are then managed by the `Protocol`.
-    // /// `Protocol`: The generic type representing the protocol managing this object.
-    // /// `object_ref`: A `ConstructorRef` for the object being initialized.
-    // public fun initialize<Protocol>(object_ref: &ConstructorRef) {
-    //     let object_signer = object::generate_signer(object_ref);
-    //
-    //     // Store ExtendRef capability, allowing the protocol to add new resources to the object.
-    //     move_to(
-    //         &object_signer,
-    //         Capability<Protocol, ExtendRef> { inner: object::generate_extend_ref(object_ref) }
-    //     );
-    //
-    //     // Store DeriveRef capability, allowing the protocol to derive new objects from this one.
-    //     move_to(
-    //         &object_signer,
-    //         Capability<Protocol, DeriveRef> { inner: object::generate_derive_ref(object_ref) }
-    //     );
-    //
-    //     // Store DeleteRef capability if the object was created as deletable.
-    //     if (object::can_generate_delete_ref(object_ref)) {
-    //         move_to(
-    //             &object_signer,
-    //             Capability<Protocol, DeleteRef> { inner: object::generate_delete_ref(object_ref) }
-    //         );
-    //     };
-    //
-    //     // Store TransferRef capability if the object was not created as untransferable.
-    //     if (!object::is_untransferable(object::object_from_constructor_ref<ObjectCore>(object_ref))) {
-    //         move_to(
-    //             &object_signer,
-    //             Capability<Protocol, TransferRef> { inner: object::generate_transfer_ref(object_ref) }
-    //         )
-    //     };
-    // }
 
-    public fun delegate<Protocol, R: store>(object_signer: &signer, ref: R) {
-        move_to(
-            object_signer,
-            Capability<Protocol, R> { inner: ref }
-        );
+    /// Delegates the capabilities of an object to a specific protocol.
+    /// This function is typically called during the initialization of a protocol-managed object.
+    public fun delegate<Protocol>(
+        constructor_ref: &ConstructorRef,
+    ) {
+        if (object::can_generate_delete_ref(constructor_ref)) {
+            delegate_delete_ref<Protocol>(constructor_ref);
+        };
+        if (!object::is_untransferable(object::object_from_constructor_ref<ObjectCore>(constructor_ref))) {
+            delegate_transfer_ref<Protocol>(constructor_ref);
+        };
+        delegate_derive_ref<Protocol>(constructor_ref);
+        delegate_extend_ref<Protocol>(constructor_ref);
     }
 
     /// Generates an `ExtendRef` for the given object and stores it as a `Capability<Protocol, ExtendRef>`
@@ -173,7 +114,7 @@ module protocol_object::protocol_object {
     ) {
         let object_signer = object::generate_signer(object_ref);
         let extend_ref = object::generate_extend_ref(object_ref);
-        delegate<Protocol, ExtendRef>(&object_signer, extend_ref);
+        delegate_inner<Protocol, ExtendRef>(&object_signer, extend_ref);
     }
 
     /// Generates a `DeriveRef` for the given object and stores it as a `Capability<Protocol, DeriveRef>`
@@ -191,7 +132,7 @@ module protocol_object::protocol_object {
     ) {
         let object_signer = object::generate_signer(object_ref);
         let derive_ref = object::generate_derive_ref(object_ref);
-        delegate<Protocol, DeriveRef>(&object_signer, derive_ref);
+        delegate_inner<Protocol, DeriveRef>(&object_signer, derive_ref);
     }
 
     /// Generates a `DeleteRef` for the given object and stores it as a `Capability<Protocol, DeleteRef>`
@@ -210,7 +151,7 @@ module protocol_object::protocol_object {
     ) {
         let object_signer = object::generate_signer(object_ref);
         let delete_ref = object::generate_delete_ref(object_ref);
-        delegate<Protocol, DeleteRef>(&object_signer, delete_ref);
+        delegate_inner<Protocol, DeleteRef>(&object_signer, delete_ref);
     }
 
     /// Generates a `TransferRef` for the given object and stores it as a `Capability<Protocol, TransferRef>`
@@ -229,7 +170,14 @@ module protocol_object::protocol_object {
     ) {
         let object_signer = object::generate_signer(object_ref);
         let transfer_ref = object::generate_transfer_ref(object_ref);
-        delegate<Protocol, TransferRef>(&object_signer, transfer_ref);
+        delegate_inner<Protocol, TransferRef>(&object_signer, transfer_ref);
+    }
+
+    inline fun delegate_inner<Protocol, R: store>(object_signer: &signer, ref: R) {
+        move_to(
+            object_signer,
+            Capability<Protocol, R> { inner: ref }
+        );
     }
 
 
@@ -243,17 +191,24 @@ module protocol_object::protocol_object {
     /// Acquires `Capability<Protocol, DeleteRef>`, `Capability<Protocol, ExtendRef>`,
     /// `Capability<Protocol, DeriveRef>`, and potentially `Capability<Protocol, TransferRef>` from `object_address`.
     public fun delete<Protocol>(_protocol: &Protocol, object_address: address) acquires Capability {
+        // Clean up other capabilities stored on the object.
+        delete_capability<Protocol, DeriveRef>(object_address);
+        delete_capability<Protocol, TransferRef>(object_address);
+        delete_capability<Protocol, ExtendRef>(object_address);
+
         // Extract and use the DeleteRef capability to delete the object.
         let Capability { inner: delete_ref } = move_from<Capability<Protocol, DeleteRef>>(object_address);
         object::delete(delete_ref);
+    }
 
-        // Clean up other capabilities stored on the object.
-        let Capability { inner: _ } = move_from<Capability<Protocol, ExtendRef>>(object_address);
-        let Capability { inner: _ } = move_from<Capability<Protocol, DeriveRef>>(object_address);
-        // TransferRef might not exist if the object was made untransferable at creation or later.
-        if (exists<Capability<Protocol, TransferRef>>(object_address)) {
-            let Capability { inner: _ } = move_from<Capability<Protocol, TransferRef>>(object_address);
-        };
+    // This function is used to delete a specific capability from the object's storage.
+    // It is useful for cleaning up capabilities that are no longer needed.
+    fun delete_capability<Protocol, T: store+drop>(
+        object_address: address
+    ) acquires Capability {
+        if (exists<Capability<Protocol, T>>(object_address)) {
+            let Capability { inner: _ } = move_from<Capability<Protocol, T>>(object_address);
+        }
     }
 
     /// Gets the signer for the object, typically by using its `ExtendRef` capability.
