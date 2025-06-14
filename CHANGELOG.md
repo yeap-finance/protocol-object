@@ -12,18 +12,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### `protocol_object` Module
 - Core `Capability<phantom P, R>` and `Ref<phantom P, R>` structs for protocol-managed capability handling
 - `extract_ref` and `return_ref` functions for safe capability borrowing
-- `delegate` function for automatic capability delegation during object initialization
+- `delegate_all` function for automatic capability delegation during object initialization
 - Individual delegation functions: `delegate_extend_ref`, `delegate_derive_ref`, `delegate_delete_ref`, `delegate_transfer_ref`
-- `delete` function for protocol-authorized object deletion with automatic capability cleanup
 - `object_signer` function for getting object signers via ExtendRef
 - Transfer control functions: `disable_ungated_transfer`, `enable_ungated_transfer`
 - `generate_linear_transfer_ref` for one-time transfer scenarios
 - `grant_permission` for delegating transfer rights to specific signers
+- `is_delegated` view function for querying capability delegation status
+- `revoke` function for removing specific capabilities from objects
+- `revoke_all` function for cleaning up all capabilities from objects
 
 #### `protocol_fungible_asset` Module
 - Specialized capability management for Aptos fungible assets
 - `Capability<phantom P, R>` and `Ref<phantom P, R>` structs (same pattern as protocol_object)
 - `extract_ref` and `return_ref` functions for fungible asset capabilities
+- `delegate_all` function for delegating all standard fungible asset capabilities
 - Delegation functions for fungible asset capabilities:
   - `delegate_mint_ref` - for minting authorization
   - `delegate_burn_ref` - for burning authorization
@@ -31,10 +34,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `delegate_mutate_metadata_ref` - for metadata modification
   - `delegate_raw_supply_ref` - for direct supply management
   - `delegate_raw_balance_ref` - for direct balance management
+- Capability management functions:
+  - `revoke` - remove specific capabilities from assets
+  - `revoke_all` - remove all capabilities from assets
 - Protocol-authorized operations:
   - `mint` - mint fungible assets with protocol authorization
   - `burn` - burn fungible assets with protocol authorization
   - `withdraw` - withdraw from fungible stores with protocol authorization
+  - `mutate_metadata` - modify asset metadata with protocol authorization
+  - `raw_supply` - read asset supply with protocol authorization
+  - `raw_balance` - read store balance with protocol authorization
 
 ### Documentation
 - Comprehensive README with module overview, API reference, and usage examples
