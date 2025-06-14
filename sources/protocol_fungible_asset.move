@@ -11,7 +11,9 @@
 ///   all contingent upon holding the appropriate protocol capability.
 module protocol_object::protocol_fungible_asset {
     use std::error;
+    use std::option::Option;
     use std::signer::address_of;
+    use std::string::String;
     use aptos_framework::fungible_asset;
     use aptos_framework::fungible_asset::{FungibleAsset, FungibleStore, Metadata, MintRef, store_metadata};
     use aptos_framework::object;
@@ -97,6 +99,16 @@ module protocol_object::protocol_fungible_asset {
             error::invalid_state(E_NOT_OBJECT)
         );
         move_to(&object, Capability<Protocol, T> { inner });
+    }
+
+
+    public fun delegate_all(asset_object_ref: &ConstructorRef) {
+        delegate_mint_ref<fungible_asset::MintRef>(asset_object_ref);
+        delegate_burn_ref<fungible_asset::BurnRef>(asset_object_ref);
+        delegate_transfer_ref<fungible_asset::TransferRef>(asset_object_ref);
+        delegate_mutate_metadata_ref<fungible_asset::MutateMetadataRef>(asset_object_ref);
+        delegate_raw_supply_ref<fungible_asset::RawSupplyRef>(asset_object_ref);
+        delegate_raw_balance_ref<fungible_asset::RawBalanceRef>(asset_object_ref);
     }
 
     /// Delegates a `MintRef` capability for a fungible asset to its own object under protocol `P`.
@@ -201,6 +213,27 @@ module protocol_object::protocol_fungible_asset {
         );
     }
 
+    public fun revoke<Protocol, R: store>(
+        _p: &Protocol, object_address: address
+    ): R acquires Capability {
+        // This function is used to remove the capability from the object.
+        // It is useful for cleaning up capabilities that are no longer needed.
+        let Capability { inner } = move_from<Capability<Protocol, R>>(object_address);
+        inner
+    }
+
+    public fun revoke_all<Protocol>(
+        _p: &Protocol, object_address: address
+    ) acquires Capability {
+        // This function revokes all capabilities from the object.
+        // It is useful for cleaning up all capabilities that are no longer needed.
+        revoke<Protocol, fungible_asset::MintRef>(_p, object_address);
+        revoke<Protocol, fungible_asset::BurnRef>(_p, object_address);
+        revoke<Protocol, fungible_asset::TransferRef>(_p, object_address);
+        revoke<Protocol, fungible_asset::MutateMetadataRef>(_p, object_address);
+        revoke<Protocol, fungible_asset::RawSupplyRef>(_p, object_address);
+        revoke<Protocol, fungible_asset::RawBalanceRef>(_p, object_address);
+    }
 
 
     /// Mints a specified `amount` of a fungible asset, authorized by protocol `P`.
@@ -274,6 +307,29 @@ module protocol_object::protocol_fungible_asset {
     public fun withdraw<P>(_p: &P, store: Object<FungibleStore>, amount: u64): FungibleAsset acquires Capability {
         let cap = borrow_global<Capability<P, fungible_asset::TransferRef>>(object_address(&store_metadata(store)));
         fungible_asset::withdraw_with_ref(&cap.inner, store, amount)
+    }
+
+    public fun mutate_metadata<P>(
+        _p: &P,
+        metadata: Object<Metadata>,
+        name: Option<String>,
+        symbol: Option<String>,
+        decimals: Option<u8>,
+        icon_uri: Option<String>,
+        project_uri: Option<String>,
+    ) acquires Capability {
+        let cap = borrow_global<Capability<P, fungible_asset::MutateMetadataRef>>(object_address(&metadata));
+        fungible_asset::mutate_metadata(&cap.inner, name, symbol, decimals, icon_uri, project_uri)
+    }
+
+    public fun raw_supply<P>(_p: &P, metadata: Object<Metadata>): Option<u128> acquires Capability {
+        let cap = borrow_global<Capability<P, fungible_asset::RawSupplyRef>>(object_address(&metadata));
+        fungible_asset::supply_with_ref(&cap.inner, metadata)
+    }
+
+    public fun raw_balance<P>(_p: &P, store: Object<FungibleStore>): u64 acquires Capability {
+        let cap = borrow_global<Capability<P, fungible_asset::RawBalanceRef>>(object_address(&store_metadata(store)));
+        fungible_asset::balance_with_ref(&cap.inner, store)
     }
 }
 

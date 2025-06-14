@@ -209,13 +209,13 @@ module your_addr::my_protocol_module {
     /// Create a new object managed by MyProtocol
     public entry fun create_my_object(sender: &signer, owner: address) {
         let protocol_instance = borrow_global<MyProtocol>(signer::address_of(sender));
-        
+
         // Create a named object
         let constructor_ref = object::create_named_object(sender, b"my_object");
-        
+
         // Delegate capabilities to the protocol
         protocol_object::delegate<MyProtocol>(&constructor_ref);
-        
+
         // Transfer to desired owner
         let object = object::object_from_constructor_ref<object::ObjectCore>(&constructor_ref);
         object::transfer(sender, object, owner);
@@ -230,7 +230,7 @@ module your_addr::my_protocol_module {
 
         // Extract the ExtendRef capability
         let extend_capability_ref = protocol_object::extract_ref<MyProtocol, ExtendRef>(
-            protocol_instance, 
+            protocol_instance,
             object_address
         );
 
@@ -279,7 +279,7 @@ module your_addr::my_token_protocol {
     ): Object<Metadata> {
         // Create the fungible asset
         let constructor_ref = &object::create_named_object(sender, *string::bytes(&name));
-        
+
         fungible_asset::create_metadata(
             constructor_ref,
             100, // max_supply (optional)
@@ -360,10 +360,10 @@ For operations requiring multiple capabilities, you can extract multiple capabil
 public fun complex_operation(protocol: &MyProtocol, object_addr: address) {
     let extend_ref = protocol_object::extract_ref<MyProtocol, ExtendRef>(protocol, object_addr);
     let derive_ref = protocol_object::extract_ref<MyProtocol, DeriveRef>(protocol, object_addr);
-    
+
     // Perform operations with both capabilities
     // ...
-    
+
     // Return capabilities
     protocol_object::return_ref(derive_ref);
     protocol_object::return_ref(extend_ref);

@@ -84,9 +84,10 @@ module protocol_object::protocol_object {
         move_to(&object, Capability<Protocol, T> { inner });
     }
 
+
     /// Delegates the capabilities of an object to a specific protocol.
     /// This function is typically called during the initialization of a protocol-managed object.
-    public fun delegate<Protocol>(
+    public fun delegate_all<Protocol>(
         constructor_ref: &ConstructorRef,
     ) {
         if (object::can_generate_delete_ref(constructor_ref)) {
@@ -180,6 +181,23 @@ module protocol_object::protocol_object {
         );
     }
 
+    #[view]
+    /// This function checks if a specific capability `R` is delegated to the protocol `Protocol` on the object.
+    public fun is_delegated<Protocol, R: store>(
+        object: address
+    ): bool {
+        exists<Capability<Protocol, R>>(object)
+    }
+
+
+    public fun revoke<Protocol, R: store>(
+        _p: &Protocol, object_address: address
+    ): R acquires Capability {
+        // This function is used to remove the capability from the object.
+        // It is useful for cleaning up capabilities that are no longer needed.
+        let Capability { inner } = move_from<Capability<Protocol, R>>(object_address);
+        inner
+    }
 
     /// Deletes a protocol-managed object and cleans up its associated capabilities.
     /// This function requires the `Protocol` to authorize the deletion by providing its reference.
@@ -190,20 +208,17 @@ module protocol_object::protocol_object {
     /// `object_address`: The address of the object to be deleted.
     /// Acquires `Capability<Protocol, DeleteRef>`, `Capability<Protocol, ExtendRef>`,
     /// `Capability<Protocol, DeriveRef>`, and potentially `Capability<Protocol, TransferRef>` from `object_address`.
-    public fun delete<Protocol>(_protocol: &Protocol, object_address: address) acquires Capability {
+    public fun revoke_all<Protocol>(_protocol: &Protocol, object_address: address) acquires Capability {
         // Clean up other capabilities stored on the object.
-        delete_capability<Protocol, DeriveRef>(object_address);
-        delete_capability<Protocol, TransferRef>(object_address);
-        delete_capability<Protocol, ExtendRef>(object_address);
-
-        // Extract and use the DeleteRef capability to delete the object.
-        let Capability { inner: delete_ref } = move_from<Capability<Protocol, DeleteRef>>(object_address);
-        object::delete(delete_ref);
+        revoke_capability<Protocol, DeriveRef>(object_address);
+        revoke_capability<Protocol, TransferRef>(object_address);
+        revoke_capability<Protocol, ExtendRef>(object_address);
+        revoke_capability<Protocol, DeleteRef>(object_address);
     }
 
     // This function is used to delete a specific capability from the object's storage.
     // It is useful for cleaning up capabilities that are no longer needed.
-    fun delete_capability<Protocol, T: store+drop>(
+    fun revoke_capability<Protocol, T: store+drop>(
         object_address: address
     ) acquires Capability {
         if (exists<Capability<Protocol, T>>(object_address)) {
