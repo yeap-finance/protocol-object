@@ -1,34 +1,48 @@
-# protocol-object
+# Protocol Object Framework
 
 ## Description
 
-This Move module defines a generic `protocol_object` that wraps an underlying Aptos Framework `object` and provides a structured, secure, and standardized way to manage its capabilities.
+This Move library provides a comprehensive framework for managing Aptos objects and fungible assets within a protocol context. It consists of two main modules:
+
+1. **`protocol_object`**: Defines a generic framework for protocol-managed objects that wraps underlying Aptos Framework objects
+2. **`protocol_fungible_asset`**: Provides specialized functionality for managing fungible assets within the protocol framework
+
+The library enables protocols to maintain secure, controlled access to object capabilities and fungible asset operations through a standardized capability delegation system.
+
+## Modules Overview
+
+### `protocol_object` Module
 
 A **protocol-managed object** is an object whose lifecycle and core functionalities (like extending its data, deriving new objects from it, transferring it, or deleting it) are explicitly controlled by a designated "protocol" module, rather than being freely accessible to any module or the object's owner.
 
 This pattern solves several key problems compared to managing raw objects:
--   **Standardized Capability Handling**: It provides a consistent mechanism for protocols to manage an object's fundamental capabilities (`ExtendRef`, `DeriveRef`, `DeleteRef`, `TransferRef`). Instead of each protocol reinventing how to store or gate access to these, `protocol_object` offers a ready-to-use framework.
--   **Protocol-Specific Logic Encapsulation**: By controlling how and when capabilities are used, protocols can enforce their own rules and logic around object interactions. For example, a protocol might only allow an object to be extended if certain conditions are met, or it might manage transfers through a specific approval process.
--   **Enhanced Security and Control**: It prevents unauthorized modification or misuse of objects by ensuring that critical operations can only be performed through the protocol's explicit authorization. This is achieved by storing capabilities within the object itself, but making them accessible only to the designated protocol.
+- **Standardized Capability Handling**: It provides a consistent mechanism for protocols to manage an object's fundamental capabilities (`ExtendRef`, `DeriveRef`, `DeleteRef`, `TransferRef`). Instead of each protocol reinventing how to store or gate access to these, `protocol_object` offers a ready-to-use framework.
+- **Protocol-Specific Logic Encapsulation**: By controlling how and when capabilities are used, protocols can enforce their own rules and logic around object interactions. For example, a protocol might only allow an object to be extended if certain conditions are met, or it might manage transfers through a specific approval process.
+- **Enhanced Security and Control**: It prevents unauthorized modification or misuse of objects by ensuring that critical operations can only be performed through the protocol's explicit authorization. This is achieved by storing capabilities within the object itself, but making them accessible only to the designated protocol.
+
+### `protocol_fungible_asset` Module
+
+The `protocol_fungible_asset` module extends the protocol framework to support Aptos fungible assets. It provides:
+- **Delegated Fungible Asset Capabilities**: Mint, burn, transfer, and metadata mutation capabilities can be delegated to protocol control
+- **Protocol-Authorized Operations**: All fungible asset operations (mint, burn, withdraw) require protocol authorization
+- **Standardized Asset Management**: Consistent patterns for managing fungible asset lifecycles within protocol contexts
 
 ## Core Concepts
 
-The `protocol_object` module relies on two primary structs to manage capabilities in a controlled manner:
+Both modules rely on two primary structs to manage capabilities in a controlled manner:
 
 ### `Capability<phantom P, R>`
 
--   **Role**: This struct acts as a persistent store for an object's capabilities. When a `protocol_object` is created, instances of `Capability` are stored directly on the object for each relevant Aptos object system reference (e.g., `ExtendRef`, `DeriveRef`, `DeleteRef`, `TransferRef`).
--   **Protocol Control**: The `P` in `Capability<phantom P, R>` is a phantom type parameter representing the specific `Protocol` that manages this capability. This ensures that only the designated protocol (the one whose type matches `P`) can extract and use the capability.
--   **Resource Type**: The `R` parameter represents the actual type of the capability being stored (e.g., `object::ExtendRef`, `object::DeleteRef`).
-
-By storing capabilities this way, the `protocol_object` ensures that they are tied to the object's existence but are not directly accessible without going through the protocol's defined functions.
+- **Role**: This struct acts as a persistent store for capabilities. When protocol-managed objects or fungible assets are created, instances of `Capability` are stored directly on the object for each relevant capability (e.g., `ExtendRef`, `DeriveRef`, `DeleteRef`, `TransferRef`, `MintRef`, `BurnRef`).
+- **Protocol Control**: The `P` is a phantom type parameter representing the specific `Protocol` that manages this capability. This ensures that only the designated protocol can extract and use the capability.
+- **Resource Type**: The `R` parameter represents the actual type of the capability being stored (e.g., `object::ExtendRef`, `fungible_asset::MintRef`).
 
 ### `Ref<phantom P, R>`
 
--   **Role**: This struct represents a temporary, "borrowed" reference to a capability `R`, under the control of `Protocol` `P`. When a protocol needs to use one of its object's capabilities (e.g., to extend the object), it calls `extract_ref`. This function moves the `Capability<P, R>` from the object's storage and returns a `Ref<P, R>`.
--   **Safe Borrowing Mechanism**: The protocol can then use the `inner` field of the `Ref` (which holds the actual capability like `ExtendRef`) to perform operations. Once done, the protocol *must* call `return_ref` with the `Ref`. This function moves the capability back into a `Capability<P, R>` struct and stores it on the object again.
--   **Ensuring Controlled Access**: This extract/return mechanism ensures that capabilities are not duplicated or lost, and that they are always returned to the object's control under the protocol's supervision. It prevents situations where a capability might be held indefinitely or used improperly.
--   **Phantom Types for Safety**: The phantom type `P` (Protocol) ensures that a `Ref` extracted by one protocol cannot be accidentally returned or used by another. The `R` (Resource/Capability type) ensures type safety for the specific capability being handled.
+- **Role**: This struct represents a temporary, "borrowed" reference to a capability `R`, under the control of `Protocol` `P`. When a protocol needs to use a capability, it calls `extract_ref` to move the `Capability<P, R>` from storage and returns a `Ref<P, R>`.
+- **Safe Borrowing Mechanism**: The protocol can use the `inner` field of the `Ref` to perform operations. Once done, the protocol *must* call `return_ref` to move the capability back to storage.
+- **Ensuring Controlled Access**: This extract/return mechanism ensures capabilities are not duplicated or lost, and are always returned to object control under protocol supervision.
+- **Phantom Types for Safety**: The phantom type `P` ensures that a `Ref` extracted by one protocol cannot be accidentally used by another. The `R` ensures type safety for the specific capability.
 
 ## Installation
 
@@ -72,129 +86,306 @@ If you've cloned this `protocol-object` repository directly and want to build or
 
 This module is intended to be used by other Move modules that act as "protocols" to manage objects.
 
-### Key Functions
+## API Reference
 
-*   [`create_object<Protocol>(owner: address, can_delete: bool, transferrable: bool)`](sources/protocol_object.move#L62):
-    Creates a new protocol-managed object.
-    -   `Protocol`: Your custom module's type that will act as the protocol.
-    -   `can_delete`: If `true`, the object can be deleted by the protocol using the `delete` function. The underlying `DeleteRef` is stored as a `Capability`. If `false`, a "sticky" object is created which cannot be deleted through the standard `object::delete` by its owner; only the protocol can delete it via this module's `delete` function (provided it was created with `can_delete: true`).
-    -   `transferrable`: If `true`, the object is initially transferable by its owner through standard object mechanisms (if not further restricted by the protocol). If `false`, it's initially untransferable by the owner; the protocol then fully controls its transferability via the `TransferRef` capability.
+### `protocol_object` Module Functions
 
-*   [`delete<Protocol>(_protocol: &Protocol, object_address: address)`](sources/protocol_object.move#L111):
-    Deletes a protocol-managed object. This is only possible if the object was created with `can_delete: true`.
-    -   Crucially, this function also ensures that all associated `Capability` resources (`ExtendRef`, `DeriveRef`, `DeleteRef`, and `TransferRef` if present) are properly moved out from the object's storage before the object itself is deleted, preventing orphaned resources.
+#### Core Functions
 
-*   [`extract_ref<Protocol, T: store>(_protocol: &Protocol, object_address: address)`](sources/protocol_object.move#L31):
-    Extracts a capability `T` (e.g., `ExtendRef`) from the object at `object_address` and wraps it in a `Ref<Protocol, T>`.
-    -   This function implements the "borrow" part of the mechanism: it *removes* the `Capability<Protocol, T>` resource from the object's storage and gives the protocol a temporary `Ref` to use it. This ensures the protocol has exclusive access to the capability while it's extracted.
+- **`extract_ref<Protocol, T: store>(_protocol: &Protocol, object_address: address): Ref<Protocol, T>`**
+  Extracts a capability `T` from the object at `object_address` and wraps it in a `Ref<Protocol, T>`.
+  This implements the "borrow" mechanism: it removes the `Capability<Protocol, T>` from storage and gives the protocol temporary exclusive access.
 
-*   [`return_ref<Protocol, T: store>(ref: Ref<Protocol, T>)`](sources/protocol_object.move#L40):
-    Returns a previously extracted `Ref<Protocol, T>` (and its inner capability `T`) back to the object's storage.
-    -   This is the "return" part of the mechanism: it takes the `Ref`, extracts the inner capability, and stores it back on the object within a `Capability<Protocol, T>` resource. This ensures the capability is safely returned to the object's control.
+- **`return_ref<Protocol, T: store>(ref: Ref<Protocol, T>)`**
+  Returns a previously extracted `Ref<Protocol, T>` back to the object's storage.
+  This is the "return" part of the mechanism that ensures capabilities are safely returned to object control.
 
-*   [`object_signer<Protocol>(_protocol: &Protocol, object_address: address)`](sources/protocol_object.move#L129):
-    Gets the `signer` for the object.
-    -   This signer is derived using the object's `ExtendRef` capability (which is borrowed from the `Capability<Protocol, ExtendRef>` resource stored on the object). The `object_signer` is necessary for the protocol to perform operations that modify the object or add new resources to it (e.g., calling `move_to` with the object's signer).
+- **`ref<P, R>(self: &Ref<P, R>): &R`**
+  Returns an immutable reference to the inner capability from a `Ref`.
 
-*   [`disable_ungated_transfer<Protocol>(_protocol: &Protocol, object_address: address)`](sources/protocol_object.move#L138):
-    Disables direct, "ungated" transfers of the object by its owner. The protocol must hold the `TransferRef` capability for the object (by borrowing `Capability<Protocol, TransferRef>`). After this, transfers can only be mediated by the protocol.
+#### Object Management Functions
 
-*   [`enable_ungated_transfer<Protocol>(_protocol: &Protocol, object_address: address)`](sources/protocol_object.move#L147):
-    Enables direct, "ungated" transfers of the object by its owner. The protocol must hold the `TransferRef` capability (by borrowing `Capability<Protocol, TransferRef>`).
+- **`delegate<Protocol>(constructor_ref: &ConstructorRef)`**
+  Delegates all available capabilities of an object to a specific protocol during initialization.
 
-*   [`generate_linear_transfer_ref<Protocol>(_protocol: &Protocol, object_address: address)`](sources/protocol_object.move#L156):
-    Generates a `LinearTransferRef` for the object.
-    -   A `LinearTransferRef` is a special type of reference from the Aptos `object` module that ensures an object can only be transferred once using that specific reference. This is useful for scenarios requiring one-time transfer guarantees. This consumes the general `TransferRef` capability stored in `Capability<Protocol, TransferRef>`.
+- **`delegate_extend_ref<Protocol>(object_ref: &ConstructorRef)`**
+  Delegates an `ExtendRef` capability to the protocol.
 
-*   [`grant_permission<Protocol, T: key>(_protocol: &Protocol, permissioned_signer: &signer, object: Object<T>)`](sources/protocol_object.move#L170):
-    Grants permission to another `signer` (the `permissioned_signer`) to transfer the specified `object`.
-    -   This uses the object's `TransferRef` capability, allowing the protocol to delegate transfer rights to other accounts without making the object fully ungated-transferable.
+- **`delegate_derive_ref<Protocol>(object_ref: &ConstructorRef)`**
+  Delegates a `DeriveRef` capability to the protocol.
+
+- **`delegate_delete_ref<Protocol>(object_ref: &ConstructorRef)`**
+  Delegates a `DeleteRef` capability to the protocol (if the object can be deleted).
+
+- **`delegate_transfer_ref<Protocol>(object_ref: &ConstructorRef)`**
+  Delegates a `TransferRef` capability to the protocol (if the object is transferable).
+
+- **`delete<Protocol>(_protocol: &Protocol, object_address: address)`**
+  Deletes a protocol-managed object and cleans up all associated capabilities.
+
+- **`object_signer<Protocol>(_protocol: &Protocol, object_address: address): signer`**
+  Gets the signer for the object using its `ExtendRef` capability.
+
+#### Transfer Control Functions
+
+- **`disable_ungated_transfer<Protocol>(_protocol: &Protocol, object_address: address)`**
+  Disables direct transfers by the object owner; transfers must be mediated by the protocol.
+
+- **`enable_ungated_transfer<Protocol>(_protocol: &Protocol, object_address: address)`**
+  Enables direct transfers by the object owner.
+
+- **`generate_linear_transfer_ref<Protocol>(_protocol: &Protocol, object_address: address): LinearTransferRef`**
+  Generates a `LinearTransferRef` for one-time transfer scenarios.
+
+- **`grant_permission<Protocol, T: key>(_protocol: &Protocol, permissioned_signer: &signer, object: Object<T>)`**
+  Grants transfer permission to another signer.
+
+### `protocol_fungible_asset` Module Functions
+
+#### Core Functions
+
+- **`extract_ref<Protocol, T: store>(_protocol: &Protocol, object_address: address): Ref<Protocol, T>`**
+  Extracts a fungible asset capability from the asset object.
+
+- **`return_ref<Protocol, T: store>(ref: Ref<Protocol, T>)`**
+  Returns a previously extracted fungible asset capability.
+
+- **`ref<P, R>(self: &Ref<P, R>): &R`**
+  Returns an immutable reference to the inner capability.
+
+#### Capability Delegation Functions
+
+- **`delegate_mint_ref<P>(asset_object_ref: &ConstructorRef)`**
+  Delegates a `MintRef` capability to the protocol for the fungible asset.
+
+- **`delegate_burn_ref<P>(asset_object_ref: &ConstructorRef)`**
+  Delegates a `BurnRef` capability to the protocol.
+
+- **`delegate_transfer_ref<P>(asset_object_ref: &ConstructorRef)`**
+  Delegates a `TransferRef` capability to the protocol.
+
+- **`delegate_mutate_metadata_ref<P>(asset_object_ref: &ConstructorRef)`**
+  Delegates a `MutateMetadataRef` capability to the protocol.
+
+- **`delegate_raw_supply_ref<P>(asset_object_ref: &ConstructorRef)`**
+  Delegates a `RawSupplyRef` capability to the protocol for direct supply management.
+
+- **`delegate_raw_balance_ref<P>(asset_object_ref: &ConstructorRef)`**
+  Delegates a `RawBalanceRef` capability to the protocol for direct balance management.
+
+#### Asset Operations
+
+- **`mint<P>(_p: &P, asset_metadata: &Object<Metadata>, amount: u64): FungibleAsset`**
+  Mints a specified amount of a fungible asset, authorized by protocol `P`.
+
+- **`burn<P>(_p: &P, asset_metadata: &Object<Metadata>, asset: FungibleAsset)`**
+  Burns a `FungibleAsset`, authorized by protocol `P`.
+
+- **`withdraw<P>(_p: &P, store: Object<FungibleStore>, amount: u64): FungibleAsset`**
+  Withdraws a specified amount from a `FungibleStore`, authorized by protocol `P`.
 
 ## Example Usage
 
-Here's a concise example of how another Move module might use `protocol_object`:
+### Basic Protocol Object Usage
+
+Here's how to create a protocol that manages objects:
 
 ```move
 module your_addr::my_protocol_module {
     use std::signer;
-    use aptos_framework::object::{Self, Object, ExtendRef}; // Assuming you need ExtendRef
+    use aptos_framework::object::{Self, Object, ExtendRef, ConstructorRef};
     use protocol_object::protocol_object;
 
-    /// Define a struct representing our protocol.
-    /// It can be empty or hold protocol-specific state.
+    /// Define a struct representing our protocol
     struct MyProtocol has key {
-        // Protocol-specific fields, if any
         admin: address,
     }
 
-    // Initialize your protocol (example)
+    /// Initialize your protocol
     public entry fun initialize_protocol(sender: &signer) {
         move_to(sender, MyProtocol { admin: signer::address_of(sender) });
     }
 
-    // Function to create a new object managed by MyProtocol
-    public entry fun create_my_object(
-        sender: &signer,
-        object_owner: address
-    ) {
-        // Ensure the sender is authorized to act as the protocol
-        // (e.g., by checking against a stored admin or specific capabilities).
-        // For this example, we assume the caller `sender` has the authority to act as/for the protocol.
-        // A real protocol would have its own authorization logic.
-        let protocol_instance_ref = borrow_global<MyProtocol>(signer::address_of(sender));
-
-        let constructor_ref = protocol_object::create_object<MyProtocol>(
-            object_owner,
-            true,  // can_delete
-            false  // not initially transferrable by owner
-        );
-
-        // The object is now created, and its capabilities are managed by MyProtocol.
-        // The constructor_ref can be used to get the object's address or signer if needed immediately.
-        let _object_signer = object::generate_signer(&constructor_ref);
-        // object::address_from_constructor_ref(&constructor_ref)
+    /// Create a new object managed by MyProtocol
+    public entry fun create_my_object(sender: &signer, owner: address) {
+        let protocol_instance = borrow_global<MyProtocol>(signer::address_of(sender));
+        
+        // Create a named object
+        let constructor_ref = object::create_named_object(sender, b"my_object");
+        
+        // Delegate capabilities to the protocol
+        protocol_object::delegate<MyProtocol>(&constructor_ref);
+        
+        // Transfer to desired owner
+        let object = object::object_from_constructor_ref<object::ObjectCore>(&constructor_ref);
+        object::transfer(sender, object, owner);
     }
 
-    // Function demonstrating capability extraction and return
+    /// Example of using extracted capabilities
     public fun extend_my_object_data(
-        protocol_signer: &signer, // Signer of the account holding MyProtocol resource
+        protocol_signer: &signer,
         object_address: address,
-        // ... other data to extend with
     ) acquires MyProtocol {
         let protocol_instance = borrow_global<MyProtocol>(signer::address_of(protocol_signer));
 
-        // 1. Extract the ExtendRef capability
-        let extend_capability_ref: protocol_object::Ref<MyProtocol, ExtendRef> =
-            protocol_object::extract_ref<MyProtocol, ExtendRef>(protocol_instance, object_address);
+        // Extract the ExtendRef capability
+        let extend_capability_ref = protocol_object::extract_ref<MyProtocol, ExtendRef>(
+            protocol_instance, 
+            object_address
+        );
 
-        // 2. Get an immutable reference to the actual ExtendRef from our `protocol_object::Ref`
-        let extend_ref: &ExtendRef = protocol_object::ref(&extend_capability_ref);
+        // Get a reference to the actual ExtendRef
+        let extend_ref = protocol_object::ref(&extend_capability_ref);
 
-        // 3. Use the ExtendRef. For example, to add a new resource to the object.
-        //    Note: To add resources, you'd typically also need the object's signer.
-        //    let object_signer = protocol_object::object_signer(protocol_instance_ref, object_address);
-        //    move_to(&object_signer, YourDataStruct { /* ... */ }); // Requires YourDataStruct to have `key`
-        //    Or, if using object::add_resource:
-        //    object::add_resource(object_address, YourDataStruct { /* ... */ }, extend_ref);
+        // Use the ExtendRef to add resources to the object
+        let object_signer = protocol_object::object_signer(protocol_instance, object_address);
+        // move_to(&object_signer, YourDataStruct { /* ... */ });
 
-        // For this example, we'll just acknowledge we have the ref.
-        // In a real scenario, you would perform operations using `extend_ref`.
-
-        // 4. Return the ExtendRef capability back to the protocol_object's management
+        // Return the capability
         protocol_object::return_ref<MyProtocol, ExtendRef>(extend_capability_ref);
+    }
+}
+```
+
+### Fungible Asset Protocol Usage
+
+Here's how to create a protocol that manages fungible assets:
+
+```move
+module your_addr::my_token_protocol {
+    use std::signer;
+    use std::string;
+    use aptos_framework::object::{Self, Object};
+    use aptos_framework::fungible_asset::{Self, Metadata, FungibleAsset, MintRef, BurnRef};
+    use protocol_object::protocol_fungible_asset;
+
+    struct MyTokenProtocol has key {
+        admin: address,
+    }
+
+    /// Initialize the token protocol
+    public entry fun initialize_protocol(sender: &signer) {
+        move_to(sender, MyTokenProtocol { admin: signer::address_of(sender) });
+    }
+
+    /// Create a new fungible asset managed by the protocol
+    public entry fun create_token(
+        sender: &signer,
+        name: string::String,
+        symbol: string::String,
+        decimals: u8,
+        icon_uri: string::String,
+        project_uri: string::String,
+    ): Object<Metadata> {
+        // Create the fungible asset
+        let constructor_ref = &object::create_named_object(sender, *string::bytes(&name));
+        
+        fungible_asset::create_metadata(
+            constructor_ref,
+            100, // max_supply (optional)
+            name,
+            symbol,
+            decimals,
+            icon_uri,
+            project_uri,
+        );
+
+        // Delegate capabilities to our protocol
+        protocol_fungible_asset::delegate_mint_ref<MyTokenProtocol>(constructor_ref);
+        protocol_fungible_asset::delegate_burn_ref<MyTokenProtocol>(constructor_ref);
+        protocol_fungible_asset::delegate_transfer_ref<MyTokenProtocol>(constructor_ref);
+        protocol_fungible_asset::delegate_mutate_metadata_ref<MyTokenProtocol>(constructor_ref);
+
+        object::object_from_constructor_ref<Metadata>(constructor_ref)
+    }
+
+    /// Mint tokens using protocol authorization
+    public fun mint_tokens(
+        protocol_signer: &signer,
+        asset_metadata: &Object<Metadata>,
+        amount: u64,
+    ): FungibleAsset acquires MyTokenProtocol {
+        let protocol = borrow_global<MyTokenProtocol>(signer::address_of(protocol_signer));
+        protocol_fungible_asset::mint<MyTokenProtocol>(protocol, asset_metadata, amount)
+    }
+
+    /// Burn tokens using protocol authorization
+    public fun burn_tokens(
+        protocol_signer: &signer,
+        asset_metadata: &Object<Metadata>,
+        asset: FungibleAsset,
+    ) acquires MyTokenProtocol {
+        let protocol = borrow_global<MyTokenProtocol>(signer::address_of(protocol_signer));
+        protocol_fungible_asset::burn<MyTokenProtocol>(protocol, asset_metadata, asset);
+    }
+
+    /// Withdraw from a store using protocol authorization
+    public fun protocol_withdraw(
+        protocol_signer: &signer,
+        store: Object<fungible_asset::FungibleStore>,
+        amount: u64,
+    ): FungibleAsset acquires MyTokenProtocol {
+        let protocol = borrow_global<MyTokenProtocol>(signer::address_of(protocol_signer));
+        protocol_fungible_asset::withdraw<MyTokenProtocol>(protocol, store, amount)
     }
 }
 ```
 
 ## Error Handling
 
-Functions within the `protocol_object` module use `assert!` to enforce preconditions and maintain invariants. If an assertion fails (e.g., due to incorrect state or missing resources), the transaction will abort.
+Functions within both modules use `assert!` to enforce preconditions and maintain invariants. If an assertion fails, the transaction will abort.
 
--   **`E_NOT_OBJECT` (Error Code `1` in this module, defined as `protocol_object::protocol_object::E_NOT_OBJECT`):** This is a common error that can occur if an operation is attempted on an address that does not store the expected object or if a required `Capability` resource (like `Capability<Protocol, ExtendRef>`) is not found at the given object's address. For example:
-    -   `return_ref` checks if the object still exists before attempting to return a capability to it. If the object has been deleted in the meantime, this error will be raised.
-    -   `extract_ref`, `object_signer`, `disable_ungated_transfer`, etc., will fail with an error (likely leading to an abort if the `borrow_global` for the `Capability` fails) if the required underlying `Capability` resource is not present on the object.
+### Common Error Codes
 
-Always ensure that object addresses are valid, that the protocol has been correctly initialized for the object, and that the necessary capabilities exist on the object before calling functions that require them.
+- **`E_NOT_OBJECT` (Error Code `1`)**: Occurs when an operation expects an object but it's not found or is not a valid object. This can happen if:
+  - `return_ref` is called but the object has been deleted
+  - Required `Capability` resources are missing from the object
+  - Invalid object addresses are provided to functions
+
+### Best Practices
+
+- Always ensure object addresses are valid before calling functions
+- Verify that the protocol has been correctly initialized for objects/assets
+- Confirm necessary capabilities exist on objects before extraction
+- Always pair `extract_ref` calls with corresponding `return_ref` calls
+- Handle capability extraction/return in the same function when possible to prevent capability leaks
+
+## Advanced Patterns
+
+### Capability Batching
+
+For operations requiring multiple capabilities, you can extract multiple capabilities:
+
+```move
+public fun complex_operation(protocol: &MyProtocol, object_addr: address) {
+    let extend_ref = protocol_object::extract_ref<MyProtocol, ExtendRef>(protocol, object_addr);
+    let derive_ref = protocol_object::extract_ref<MyProtocol, DeriveRef>(protocol, object_addr);
+    
+    // Perform operations with both capabilities
+    // ...
+    
+    // Return capabilities
+    protocol_object::return_ref(derive_ref);
+    protocol_object::return_ref(extend_ref);
+}
+```
+
+### Protocol Composition
+
+Protocols can compose with each other by delegating sub-capabilities:
+
+```move
+public fun delegate_to_subprotocol<MainProtocol, SubProtocol>(
+    main_protocol: &MainProtocol,
+    object_addr: address,
+    constructor_ref: &ConstructorRef
+) {
+    // Main protocol can delegate specific capabilities to sub-protocols
+    protocol_object::delegate_mint_ref<SubProtocol>(constructor_ref);
+    // while retaining others
+    protocol_object::delegate_burn_ref<MainProtocol>(constructor_ref);
+}
+```
 
 ## License
 

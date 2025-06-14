@@ -99,23 +99,6 @@ module protocol_object::protocol_fungible_asset {
         move_to(&object, Capability<Protocol, T> { inner });
     }
 
-    /// Delegates a capability `R` to an object identified by `object_signer` under protocol `P`.
-    ///
-    /// This function moves a `Capability<P, R>` (wrapping the provided `ref` of type `R`)
-    /// to the `object_signer`'s address. This allows the object to later use this capability
-    /// as authorized by protocol `P`.
-    ///
-    /// # Type Parameters
-    /// - `P`: A phantom type parameter representing the protocol under which the capability is delegated.
-    /// - `R`: The type of the resource/capability being delegated. Must have the `store` ability.
-    ///
-    /// # Arguments
-    /// - `object_signer`: The signer of the object to which the capability `R` is being delegated.
-    /// - `ref`: The actual resource/capability `R` to be delegated.
-    public fun delegate<P, R: store>(object_signer: &signer, ref: R) {
-        move_to(object_signer, Capability<P, R> {inner: ref});
-    }
-
     /// Delegates a `MintRef` capability for a fungible asset to its own object under protocol `P`.
     ///
     /// This function generates a `MintRef` for the asset object (identified by `asset_object_ref`)
@@ -193,6 +176,32 @@ module protocol_object::protocol_fungible_asset {
                 }
             );
     }
+
+    public fun delegate_raw_supply_ref<P>(
+        asset_object_ref: &ConstructorRef
+    ) {
+        let asset_object_signer = object::generate_signer(asset_object_ref);
+        move_to(
+            &asset_object_signer,
+            Capability<P, fungible_asset::RawSupplyRef> {
+                inner: fungible_asset::generate_raw_supply_ref(asset_object_ref)
+            }
+        );
+    }
+
+    public fun delegate_raw_balance_ref<P>(
+        asset_object_ref: &ConstructorRef
+    ) {
+        let asset_object_signer = object::generate_signer(asset_object_ref);
+        move_to(
+            &asset_object_signer,
+            Capability<P, fungible_asset::RawBalanceRef> {
+                inner: fungible_asset::generate_raw_balance_ref(asset_object_ref)
+            }
+        );
+    }
+
+
 
     /// Mints a specified `amount` of a fungible asset, authorized by protocol `P`.
     ///
