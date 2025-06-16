@@ -116,13 +116,13 @@ module protocol_object::protocol_fungible_asset {
     /// - `MutateMetadataRef` capability
     /// - `RawSupplyRef` capability
     /// - `RawBalanceRef` capability
-    public fun delegate_all(asset_object_ref: &ConstructorRef) {
-        delegate_mint_ref<fungible_asset::MintRef>(asset_object_ref);
-        delegate_burn_ref<fungible_asset::BurnRef>(asset_object_ref);
-        delegate_transfer_ref<fungible_asset::TransferRef>(asset_object_ref);
-        delegate_mutate_metadata_ref<fungible_asset::MutateMetadataRef>(asset_object_ref);
-        delegate_raw_supply_ref<fungible_asset::RawSupplyRef>(asset_object_ref);
-        delegate_raw_balance_ref<fungible_asset::RawBalanceRef>(asset_object_ref);
+    public fun delegate_all<P>(asset_object_ref: &ConstructorRef) {
+        delegate_mint_ref<P>(asset_object_ref);
+        delegate_burn_ref<P>(asset_object_ref);
+        delegate_transfer_ref<P>(asset_object_ref);
+        delegate_mutate_metadata_ref<P>(asset_object_ref);
+        delegate_raw_supply_ref<P>(asset_object_ref);
+        delegate_raw_balance_ref<P>(asset_object_ref);
     }
 
     /// Delegates a `MintRef` capability for a fungible asset to its own object under protocol `P`.
