@@ -69,9 +69,9 @@ module protocol_object::protocol_fungible_asset {
     ///
     /// # Acquires
     /// - `Capability`: Acquires the `Capability<Protocol, T>` resource from `object_address`.
-    public fun extract_ref<Protocol, T: store>(_protocol: &Protocol, object_address: address): Ref<Protocol, T> acquires Capability {
-        let obj_signer = object_signer(_protocol, object_address);
-        let Capability { inner } = move_from<Capability<Protocol, T>>(object_address);
+    public fun extract_ref<Protocol, T: store>(_protocol: &Protocol, metadata: address): Ref<Protocol, T> acquires Capability {
+        let obj_signer = object_signer(_protocol, metadata);
+        let Capability { inner } = move_from<Capability<Protocol, T>>(metadata);
         Ref { object: obj_signer, inner }
     }
 
