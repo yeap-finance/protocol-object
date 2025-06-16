@@ -172,10 +172,10 @@ module protocol_object::test_protocol_framework {
             string::utf8(b""),
         );
 
-        protocol_fungible_asset::delegate_all(&token_constructor_ref);
+        protocol_fungible_asset::delegate_all<TestProtocol>(&token_constructor_ref);
 
         // Note: delegate_all uses capability types as protocol parameters
-        assert!(protocol_fungible_asset::is_delegated<MintRef, MintRef>(token_addr), 2);
-        assert!(protocol_fungible_asset::is_delegated<BurnRef, BurnRef>(token_addr), 3);
+        assert!(protocol_fungible_asset::is_delegated<TestProtocol, MintRef>(token_addr), 2);
+        assert!(protocol_fungible_asset::is_delegated<TestProtocol, BurnRef>(token_addr), 3);
     }
 }
