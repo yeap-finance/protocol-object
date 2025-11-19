@@ -480,5 +480,31 @@ module protocol_object::protocol_fungible_asset {
     ): bool {
         exists<Capability<Protocol, R>>(object)
     }
+
+    /// Migrates a specific capability `R` from `OldProtocol` to `NewProtocol`.
+    /// This allows transferring the management of an object's capability to a new protocol.
+    public fun migrate<OldProtocol, NewProtocol, R: store>(
+        old_protocol: &OldProtocol,
+        object_address: address
+    ) acquires Capability {
+        let object_signer = protocol_object::protocol_object::object_signer(old_protocol, object_address);
+        if (exists<Capability<OldProtocol, R>>(object_address)) {
+            let Capability { inner } = move_from<Capability<OldProtocol, R>>(object_address);
+            move_to(&object_signer, Capability<NewProtocol, R> { inner });
+        }
+    }
+
+    /// Migrates all standard fungible asset capabilities from `OldProtocol` to `NewProtocol`.
+    public fun migrate_all<OldProtocol, NewProtocol>(
+        old_protocol: &OldProtocol,
+        object_address: address
+    ) acquires Capability {
+        migrate<OldProtocol, NewProtocol, fungible_asset::MintRef>(old_protocol, object_address);
+        migrate<OldProtocol, NewProtocol, fungible_asset::BurnRef>(old_protocol, object_address);
+        migrate<OldProtocol, NewProtocol, fungible_asset::TransferRef>(old_protocol, object_address);
+        migrate<OldProtocol, NewProtocol, fungible_asset::MutateMetadataRef>(old_protocol, object_address);
+        migrate<OldProtocol, NewProtocol, fungible_asset::RawSupplyRef>(old_protocol, object_address);
+        migrate<OldProtocol, NewProtocol, fungible_asset::RawBalanceRef>(old_protocol, object_address);
+    }
 }
 

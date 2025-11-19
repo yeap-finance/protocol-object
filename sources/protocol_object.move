@@ -209,6 +209,34 @@ module protocol_object::protocol_object {
         exists<Capability<Protocol, R>>(object)
     }
 
+    /// Migrates a specific capability `R` from `OldProtocol` to `NewProtocol`.
+    /// This allows transferring the management of an object's capability to a new protocol.
+    /// Note: If `R` is `ExtendRef`, this should be the last capability migrated, as `ExtendRef`
+    /// is required to generate the object signer needed for migration.
+    public fun migrate<OldProtocol, NewProtocol, R: store>(
+        old_protocol: &OldProtocol,
+        object_address: address
+    ) acquires Capability {
+        let object_signer = object_signer(old_protocol, object_address);
+        if (exists<Capability<OldProtocol, R>>(object_address)) {
+            let Capability { inner } = move_from<Capability<OldProtocol, R>>(object_address);
+            move_to(&object_signer, Capability<NewProtocol, R> { inner });
+        }
+    }
+
+    /// Migrates all standard protocol object capabilities (`ExtendRef`, `DeriveRef`, `DeleteRef`, `TransferRef`)
+    /// from `OldProtocol` to `NewProtocol`.
+    public fun migrate_all<OldProtocol, NewProtocol>(
+        old_protocol: &OldProtocol,
+        object_address: address
+    ) acquires Capability {
+        migrate<OldProtocol, NewProtocol, DeriveRef>(old_protocol, object_address);
+        migrate<OldProtocol, NewProtocol, TransferRef>(old_protocol, object_address);
+        migrate<OldProtocol, NewProtocol, DeleteRef>(old_protocol, object_address);
+        // Migrate ExtendRef last because it is needed for authorization (via object_signer)
+        migrate<OldProtocol, NewProtocol, ExtendRef>(old_protocol, object_address);
+    }
+
 
     /// Revokes a specific capability from a protocol-managed object and returns it.
     /// This function removes the `Capability<Protocol, R>` from the object's storage
