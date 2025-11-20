@@ -483,18 +483,27 @@ module protocol_object::protocol_fungible_asset {
 
     /// Migrates a specific capability `R` from `OldProtocol` to `NewProtocol`.
     /// This allows transferring the management of an object's capability to a new protocol.
+    ///
+    /// # Requirements
+    /// - The underlying fungible asset object must have `ExtendRef` delegated to `OldProtocol` (via `protocol_object` module).
+    /// - The function uses the object's `ExtendRef` to authorize moving capabilities.
     public fun migrate<OldProtocol, NewProtocol, R: store>(
         old_protocol: &OldProtocol,
         object_address: address
     ) acquires Capability {
-        let object_signer = protocol_object::protocol_object::object_signer(old_protocol, object_address);
         if (exists<Capability<OldProtocol, R>>(object_address)) {
+            let object_signer = protocol_object::protocol_object::object_signer(old_protocol, object_address);
             let Capability { inner } = move_from<Capability<OldProtocol, R>>(object_address);
             move_to(&object_signer, Capability<NewProtocol, R> { inner });
         }
     }
 
     /// Migrates all standard fungible asset capabilities from `OldProtocol` to `NewProtocol`.
+    ///
+    /// **Requirements:**
+    /// - All capabilities should be in storage (not extracted) before calling this function
+    /// - Capabilities that don't exist or are currently extracted will be silently skipped
+    /// - The underlying object must have `ExtendRef` delegated to `OldProtocol`
     public fun migrate_all<OldProtocol, NewProtocol>(
         old_protocol: &OldProtocol,
         object_address: address
