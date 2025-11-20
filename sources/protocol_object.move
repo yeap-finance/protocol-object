@@ -211,14 +211,16 @@ module protocol_object::protocol_object {
 
     /// Migrates a specific capability `R` from `OldProtocol` to `NewProtocol`.
     /// This allows transferring the management of an object's capability to a new protocol.
-    /// Note: If `R` is `ExtendRef`, this should be the last capability migrated, as `ExtendRef`
-    /// is required to generate the object signer needed for migration.
+    ///
+    /// **Requirements:**
+    /// - `ExtendRef` must be delegated to `OldProtocol` to authorize the migration, regardless of which capability `R` is being migrated.
+    /// - If migrating `ExtendRef` itself, it should be the last capability migrated, as `ExtendRef` is required to generate the object signer needed for migration.
     public fun migrate<OldProtocol, NewProtocol, R: store>(
         old_protocol: &OldProtocol,
         object_address: address
     ) acquires Capability {
-        let object_signer = object_signer(old_protocol, object_address);
         if (exists<Capability<OldProtocol, R>>(object_address)) {
+            let object_signer = object_signer(old_protocol, object_address);
             let Capability { inner } = move_from<Capability<OldProtocol, R>>(object_address);
             move_to(&object_signer, Capability<NewProtocol, R> { inner });
         }
@@ -226,6 +228,10 @@ module protocol_object::protocol_object {
 
     /// Migrates all standard protocol object capabilities (`ExtendRef`, `DeriveRef`, `DeleteRef`, `TransferRef`)
     /// from `OldProtocol` to `NewProtocol`.
+    ///
+    /// **Requirements:**
+    /// - All capabilities should be in storage (not extracted) before calling this function
+    /// - Capabilities that don't exist or are currently extracted will be silently skipped
     public fun migrate_all<OldProtocol, NewProtocol>(
         old_protocol: &OldProtocol,
         object_address: address
@@ -233,7 +239,8 @@ module protocol_object::protocol_object {
         migrate<OldProtocol, NewProtocol, DeriveRef>(old_protocol, object_address);
         migrate<OldProtocol, NewProtocol, TransferRef>(old_protocol, object_address);
         migrate<OldProtocol, NewProtocol, DeleteRef>(old_protocol, object_address);
-        // Migrate ExtendRef last because it is needed for authorization (via object_signer)
+        // Migrate ExtendRef last because each migrate() call requires ExtendRef for authorization.
+        // Migrating ExtendRef earlier would make it unavailable for subsequent migrations.
         migrate<OldProtocol, NewProtocol, ExtendRef>(old_protocol, object_address);
     }
 
